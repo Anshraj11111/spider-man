@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Stick Fighter PVP - Webcam Fighting Game</title>
+    <meta name="description"
+        content="A multiplayer stick figure fighting game controlled by your body movements using webcam pose detection">
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;600;700;800;900&family=Rajdhani:wght@300;400;500;600;700&display=swap"
+        rel="stylesheet">
+
+    <!-- MediaPipe -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose@0.5.1675469404/pose.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils@0.3.1675466862/camera_utils.js"
+        crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils@0.3.1675466124/drawing_utils.js"
+        crossorigin="anonymous"></script>
+
+    <!-- PeerJS for WebRTC -->
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+
+    <link rel="stylesheet" href="styles.css">
+</head>
+
+<body>
+    <!-- Animated Background -->
+    <div class="bg-animation">
+        <div class="particle"></div>
+        <div class="particle"></div>
+        <div class="particle"></div>
+        <div class="particle"></div>
+        <div class="particle"></div>
+    </div>
+
+    <!-- Main Container -->
+    <div class="container">
+        <!-- Header -->
+        <header class="game-header">
+            <h1 class="game-title">
+                <span class="title-icon">⚔️</span>
+                STICK FIGHTER
+                <span class="title-sub">PVP</span>
+            </h1>
+            <p class="game-subtitle">Control your fighter with your body!</p>
+        </header>
+
+        <!-- Connection Panel -->
+        <div id="connection-panel" class="panel connection-panel">
+            <div class="panel-glow"></div>
+            <h2 class="panel-title">🎮 Game Lobby</h2>
+
+            <div class="connection-options">
+                <div class="option-card" id="host-card">
+                    <div class="option-icon">🏠</div>
+                    <h3>Host Game</h3>
+                    <p>Create a new game room</p>
+                    <button id="host-btn" class="btn btn-primary">
+                        <span class="btn-text">Host Game</span>
+                        <span class="btn-glow"></span>
+                    </button>
+                </div>
+
+                <div class="option-divider">
+                    <span>OR</span>
+                </div>
+
+                <div class="option-card" id="join-card">
+                    <div class="option-icon">🎯</div>
+                    <h3>Join Game</h3>
+                    <p>Enter room code to join</p>
+                    <input type="text" id="room-code-input" class="input-field" placeholder="Enter Room Code"
+                        maxlength="8">
+                    <button id="join-btn" class="btn btn-secondary">
+                        <span class="btn-text">Join Game</span>
+                        <span class="btn-glow"></span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Room Code Display (shown after hosting) -->
+            <div id="room-code-display" class="room-code-display hidden">
+                <h3>🔗 Your Room Code</h3>
+                <div class="code-box">
+                    <span id="generated-code">------</span>
+                    <button id="copy-code-btn" class="btn-icon" title="Copy Code">📋</button>
+                </div>
+                <p class="waiting-text">Waiting for opponent to join...</p>
+                <div class="loading-dots">
+                    <span></span><span></span><span></span>
+                </div>
+            </div>
+
+            <!-- Status Messages -->
+            <div id="connection-status" class="status-message"></div>
+        </div>
+
+        <!-- Game Arena (hidden until game starts) -->
+        <div id="game-arena" class="game-arena hidden">
+            <!-- Health Bars -->
+            <div class="health-container">
+                <div class="health-bar-wrapper player1">
+                    <div class="player-info">
+                        <span class="player-name">Player 1</span>
+                        <span class="player-tag">YOU</span>
+                    </div>
+                    <div class="health-bar">
+                        <div id="health-p1" class="health-fill"></div>
+                        <div class="health-segments"></div>
+                    </div>
+                    <span id="health-text-p1" class="health-text">100</span>
+                </div>
+
+                <div class="vs-badge">VS</div>
+
+                <div class="health-bar-wrapper player2">
+                    <div class="player-info">
+                        <span class="player-name">Player 2</span>
+                        <span class="player-tag opponent">OPPONENT</span>
+                    </div>
+                    <div class="health-bar">
+                        <div id="health-p2" class="health-fill opponent"></div>
+                        <div class="health-segments"></div>
+                    </div>
+                    <span id="health-text-p2" class="health-text">100</span>
+                </div>
+            </div>
+
+            <!-- Fight Canvas -->
+            <canvas id="fight-canvas" width="1000" height="500"></canvas>
+
+            <!-- Round Info -->
+            <div class="round-info">
+                <span id="round-number">Round 1</span>
+                <span id="timer" class="timer">99</span>
+            </div>
+
+            <!-- Action Indicator -->
+            <div id="action-indicator" class="action-indicator"></div>
+        </div>
+
+        <!-- Webcam Feed (Picture in Picture style) -->
+        <div id="webcam-container" class="webcam-container hidden">
+            <div class="webcam-header">
+                <span>📹 Your Camera</span>
+                <button id="toggle-webcam" class="btn-icon">👁️</button>
+            </div>
+            <video id="webcam" autoplay playsinline></video>
+            <canvas id="pose-canvas"></canvas>
+            <div class="pose-status">
+                <span id="pose-status-text">Initializing...</span>
+            </div>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over" class="game-over hidden">
+            <div class="game-over-content">
+                <h2 id="winner-text">VICTORY!</h2>
+                <div class="trophy">🏆</div>
+                <div class="stats">
+                    <div class="stat">
+                        <span class="stat-label">Hits Landed</span>
+                        <span id="stat-hits" class="stat-value">0</span>
+                    </div>
+                    <div class="stat">
+                        <span class="stat-label">Damage Dealt</span>
+                        <span id="stat-damage" class="stat-value">0</span>
+                    </div>
+                </div>
+                <button id="rematch-btn" class="btn btn-primary">
+                    <span class="btn-text">🔄 Rematch</span>
+                </button>
+                <button id="quit-btn" class="btn btn-secondary">
+                    <span class="btn-text">🚪 Quit</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Controls Guide -->
+        <div id="controls-guide" class="controls-guide">
+            <h3>⌨️ Controls</h3>
+            <div class="controls-grid">
+                <div class="control-item">
+                    <span class="control-icon">👊</span>
+                    <span>Extend arm = Punch</span>
+                </div>
+                <div class="control-item">
+                    <span class="control-icon">🦵</span>
+                    <span>Raise leg = Kick</span>
+                </div>
+                <div class="control-item">
+                    <span class="control-icon">🛡️</span>
+                    <span>Cross arms = Block</span>
+                </div>
+                <div class="control-item">
+                    <span class="control-icon">⬇️</span>
+                    <span>Crouch = Duck</span>
+                </div>
+                <div class="control-item">
+                    <span class="control-icon">⬆️</span>
+                    <span>Arms up = Jump</span>
+                </div>
+                <div class="control-item">
+                    <span class="control-icon">↔️</span>
+                    <span>Lean = Move</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sound Effects (will be loaded by JS) -->
+    <audio id="sfx-punch" preload="auto"></audio>
+    <audio id="sfx-kick" preload="auto"></audio>
+    <audio id="sfx-block" preload="auto"></audio>
+    <audio id="sfx-hit" preload="auto"></audio>
+
+    <!-- Scripts -->
+    <script src="js/soundManager.js"></script>
+    <script src="js/stickFigure.js"></script>
+    <script src="js/poseDetection.js"></script>
+    <script src="js/networking.js"></script>
+    <script src="js/game.js"></script>
+    <script src="js/main.js"></script>
+</body>
+
+</html>
